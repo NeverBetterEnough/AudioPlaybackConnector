@@ -21,6 +21,8 @@ constexpr UINT WM_REPAIR_AUDIO = WM_APP + 5;
 constexpr UINT WM_SET_AUDIO_ENABLED = WM_APP + 6;
 constexpr UINT WM_AUDIO_SESSION_READY = WM_APP + 7;
 constexpr UINT WM_AUDIO_SURVEY_RESULT = WM_APP + 8;
+constexpr UINT WM_PHONE_VOLUME_RESULT = WM_APP + 9;
+constexpr UINT WM_SHOW_VOLUME = WM_APP + 10;
 constexpr UINT_PTR RECONNECT_TIMER = 1;
 constexpr UINT_PTR AUDIO_HEALTH_TIMER = 2;
 constexpr UINT_PTR CONNECTION_TIMEOUT_TIMER = 3;
@@ -75,13 +77,19 @@ void StartPhonePresenceWatcher();
 void StopPhonePresenceWatcher();
 void RefreshPhonePresence();
 void InvalidateAudioActivation();
+void InvalidatePhoneVolumeDisplay();
 
 #include "Util.hpp"
 #include "DiagnosticLog.hpp"
 #include "TransportReadiness.hpp"
 #include "AudioSessionActivation.hpp"
 #include "AudioSurvey.hpp"
+#include "PhoneVolumeControl.hpp"
 #include "AudioSurveyWorker.hpp"
 #include "I18n.hpp"
 #include "SettingsUtil.hpp"
 #include "Direct2DSvg.hpp"
+
+void UpdatePhoneVolumeDisplay(const PhoneVolumeState& state);
+void ShowPhoneVolumeFlyout(bool keyboard = false);
+void HidePhoneVolumeFlyout();

@@ -149,6 +149,7 @@ INT_PTR CALLBACK SettingsDlgProc(HWND dialog, UINT message, WPARAM wParam, LPARA
 
 void ShowSettingsWindow()
 {
+	HidePhoneVolumeFlyout();
 	if (!g_settingsWnd)
 		g_settingsWnd = CreateDialogParamW(g_hInst, MAKEINTRESOURCEW(IDD_SETTINGS), nullptr, SettingsDlgProc, 0);
 	if (g_settingsWnd)

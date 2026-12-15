@@ -40,7 +40,7 @@ def main():
         raise SystemExit("Resource version mismatch")
     report = args.test_report.read_text(encoding="utf-8-sig")
     passes = [line for line in report.splitlines() if line.startswith("PASS:")]
-    if len(passes) < 8 or "FAIL:" in report:
+    if len(passes) < 11 or "FAIL:" in report:
         raise SystemExit("A passing complete regression report is required")
     binary = args.binary.resolve()
     data = binary.read_bytes()
@@ -62,14 +62,13 @@ def main():
 3. 在 Windows 蓝牙设置完成手机配对，右键托盘图标进入“设置”。
 4. 可选择自动连接的手机、开机启动或暂时关闭手机音频连接。
 5. 在手机播放音乐，声音使用 Windows 当前默认输出设备。
+6. 左键点击托盘图标，打开手机音量浮层。点击外部或按 Esc 收起。
 
 本次改进
-- 使用持续运行的音频后台线程，保持会话通知有效。
-- 只有实际收到手机声音信号才完成初始化；接口成功但无声时继续轻量激活。
-- 支持手机自动重连后延迟播放，实际有声后停止激活重试。
-- 初始化不额外断开蓝牙，保留现有音量和静音状态。
-- 合并重连期间的重复连接请求，取消失效的旧任务。
-- 保留诊断日志、显式检测修复和开机启动设置。
+- 通过竖向滑条、滚轮或方向键调节所选手机在电脑上的播放音量。
+- 点击扬声器按钮切换静音。将滑条调到非零值会取消手机会话静音。
+- 调整仅作用于默认输出上的手机音频会话，电脑总音量与其他应用保持独立。
+- 控件置灰时，悬停查看连接状态。可先在手机播放音乐，等待音频会话就绪。
 
 说明
 - 适用于 Windows 10 2004 及以上版本的 64 位系统，需要可用的蓝牙适配器。

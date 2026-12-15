@@ -35,6 +35,7 @@ struct AudioActivationContext
 };
 
 constexpr GUID AUDIO_ACTIVATION_EVENT{ 0x638bf60a, 0x7df2, 0x49a4, {0x9d, 0xb1, 0x8d, 0xb4, 0xb0, 0x57, 0x12, 0x81} };
+constexpr GUID PHONE_VOLUME_EVENT{ 0xa061db94, 0x4f2a, 0x43ca, {0xb6, 0x57, 0x27, 0x21, 0x65, 0xb3, 0x90, 0x54} };
 
 // Windows' A2DP capture monitor can report Active/Opened but deliver no frames
 // after reconnecting. A mute edge re-arms that session without closing A2DP.
@@ -96,7 +97,7 @@ struct AudioSessionReadyEvents : winrt::implements<AudioSessionReadyEvents, IAud
 	HRESULT __stdcall OnIconPathChanged(LPCWSTR, LPCGUID) noexcept override { return S_OK; }
 	HRESULT __stdcall OnSimpleVolumeChanged(float, BOOL, LPCGUID context) noexcept override
 	{
-		if (!context || *context != AUDIO_ACTIVATION_EVENT) Notify(4, 0);
+		if (!context || (*context != AUDIO_ACTIVATION_EVENT && *context != PHONE_VOLUME_EVENT)) Notify(4, 0);
 		return S_OK;
 	}
 	HRESULT __stdcall OnChannelVolumeChanged(DWORD, float[], DWORD, LPCGUID) noexcept override { return S_OK; }
@@ -141,12 +142,14 @@ public:
 			else ++it;
 		}
 	}
-	std::vector<winrt::com_ptr<IAudioSessionControl>> KnownSessions()
+	std::vector<winrt::com_ptr<IAudioSessionControl>> KnownSessions(bool consumeCreated)
 	{
 		std::vector<winrt::com_ptr<IAudioSessionControl>> result;
 		{
 			std::lock_guard<std::mutex> guard(inbox_->mutex);
-			result.swap(inbox_->created);
+			// A volume write may run first. Leave new sessions for the survey to register.
+			if (consumeCreated) result.swap(inbox_->created);
+			else result = inbox_->created;
 		}
 		for (const auto& session : sessions_) result.push_back(session.second);
 		return result;
@@ -189,8 +192,8 @@ void ObservePhoneSession(IAudioSessionManager2* manager, IAudioSessionControl* s
 	catch (const winrt::hresult_error& error) { DiagnosticLog(L"audio session notifications unavailable; timer fallback hresult=" + HResultText(error.code())); }
 }
 
-std::vector<winrt::com_ptr<IAudioSessionControl>> NotifiedPhoneSessions()
+std::vector<winrt::com_ptr<IAudioSessionControl>> NotifiedPhoneSessions(bool consumeCreated = true)
 {
 	std::lock_guard<std::mutex> guard(g_audioNotificationsMutex);
-	return g_audioNotifications ? g_audioNotifications->KnownSessions() : std::vector<winrt::com_ptr<IAudioSessionControl>>{};
+	return g_audioNotifications ? g_audioNotifications->KnownSessions(consumeCreated) : std::vector<winrt::com_ptr<IAudioSessionControl>>{};
 }

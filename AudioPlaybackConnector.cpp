@@ -4,6 +4,7 @@
 #include "PhonePresence.hpp"
 #include "AudioMonitor.hpp"
 #include "SettingsWindow.hpp"
+#include "VolumeFlyout.hpp"
 
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 void SetupFlyout();
@@ -27,7 +28,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 		if (const auto existing = FindWindowW(L"AudioPlaybackConnector", nullptr))
 		{
 			const bool modeCommand = arguments == L"--pause-audio" || arguments == L"--resume-audio";
-			PostMessageW(existing, modeCommand ? WM_SET_AUDIO_ENABLED : (arguments == L"--repair-audio" ? WM_REPAIR_AUDIO : WM_SHOWSETTINGS),
+			PostMessageW(existing, modeCommand ? WM_SET_AUDIO_ENABLED : (arguments == L"--show-volume" ? WM_SHOW_VOLUME : (arguments == L"--repair-audio" ? WM_REPAIR_AUDIO : WM_SHOWSETTINGS)),
 				modeCommand && arguments == L"--resume-audio", 0);
 		}
 		return EXIT_SUCCESS;
@@ -92,6 +93,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 		CATCH_LOG();
 	}
 	SetupFlyout();
+	SetupVolumeFlyout();
 	SetupMenu();
 	SetupDevicePicker();
 	SetupSvgIcon();
@@ -107,6 +109,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 	StartPhonePresenceWatcher();
 	PostMessageW(g_hWnd, WM_CONNECTDEVICE, 0, 0);
 	SetTimer(g_hWnd, AUDIO_HEALTH_TIMER, 2000, nullptr);
+	if (arguments == L"--show-volume") PostMessageW(g_hWnd, WM_SHOW_VOLUME, 0, 0);
 
 	MSG msg;
 	while (GetMessageW(&msg, nullptr, 0, 0))
@@ -114,7 +117,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 		if (g_settingsWnd && IsDialogMessageW(g_settingsWnd, &msg))
 			continue;
 		BOOL processed = FALSE;
-		winrt::check_hresult(desktopSourceNative2->PreTranslateMessage(&msg, &processed));
+		const bool volumeMessage = g_volumeSourceNative && (msg.hwnd == g_volumeWindow || IsChild(g_volumeWindow, msg.hwnd));
+		if (volumeMessage)
+			winrt::check_hresult(g_volumeSourceNative->PreTranslateMessage(&msg, &processed));
+		else winrt::check_hresult(desktopSourceNative2->PreTranslateMessage(&msg, &processed));
 		if (!processed)
 		{
 			TranslateMessage(&msg);
@@ -140,6 +146,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		try { SaveSettings(); }
 		CATCH_LOG();
 		DisconnectConnections();
+		ClosePhoneVolumeWindow();
 		if (g_settingsWnd)
 			DestroyWindow(g_settingsWnd);
 		Shell_NotifyIconW(NIM_DELETE, &g_nid);
@@ -165,32 +172,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		case NIN_SELECT:
 		case NIN_KEYSELECT:
 		{
-			if (!g_connectionEnabled)
-			{
-				ShowSettingsWindow();
-				break;
-			}
-			using namespace winrt::Windows::UI::Popups;
-
-			RECT iconRect;
-			auto hr = Shell_NotifyIconGetRect(&g_niid, &iconRect);
-			if (FAILED(hr))
-			{
-				LOG_HR(hr);
-				break;
-			}
-
-			auto dpi = GetDpiForWindow(hWnd);
-			Rect rect = {
-				static_cast<float>(iconRect.left * USER_DEFAULT_SCREEN_DPI / dpi),
-				static_cast<float>(iconRect.top * USER_DEFAULT_SCREEN_DPI / dpi),
-				static_cast<float>((iconRect.right - iconRect.left) * USER_DEFAULT_SCREEN_DPI / dpi),
-				static_cast<float>((iconRect.bottom - iconRect.top) * USER_DEFAULT_SCREEN_DPI / dpi)
-			};
-
-			SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_HIDEWINDOW);
-			SetForegroundWindow(hWnd);
-			g_devicePicker.Show(rect, Placement::Above);
+			ShowPhoneVolumeFlyout(LOWORD(lParam) == NIN_KEYSELECT);
 		}
 		break;
 		case WM_RBUTTONUP: // Menu activated by mouse click
@@ -198,6 +180,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			break;
 		case WM_CONTEXTMENU:
 		{
+			HidePhoneVolumeFlyout();
 			if (g_menuFocusState == FocusState::Unfocused)
 				g_menuFocusState = FocusState::Keyboard;
 
@@ -218,6 +201,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		break;
 	case WM_SHOWSETTINGS:
 		ShowSettingsWindow();
+		break;
+	case WM_SHOW_VOLUME:
+		ShowPhoneVolumeFlyout(true);
+		break;
+	case WM_PHONE_VOLUME_RESULT:
+		ReceivePhoneVolumeResult();
 		break;
 	case WM_REPAIR_AUDIO:
 		BeginAudioRepair();
@@ -373,7 +362,7 @@ void SetupMenu()
 		g_menuFocusState = FocusState::Unfocused;
 	});
 	menu.Closed([](const auto&, const auto&) {
-		ShowWindow(g_hWnd, SW_HIDE);
+		HideTrayHostIfIdle();
 	});
 
 	g_xamlMenu = menu;

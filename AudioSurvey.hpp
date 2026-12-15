@@ -9,6 +9,8 @@ struct AudioSurvey
 	float outputVolume = -1;
 	bool outputMuted = false;
 	float phoneVolume = -1;
+	bool phoneVolumeAvailable = false;
+	bool phoneMuted = false;
 	unsigned matchingSessions = 0;
 	unsigned validMeters = 0;
 	DWORD hardwareMeterSupport = 0;
@@ -35,13 +37,21 @@ std::wstring AudioDeviceName(IMMDevice* device)
 	return name;
 }
 
+bool MatchesPhoneSessionName(std::wstring_view display, std::wstring_view phone)
+{
+	// Windows can wrap the endpoint name, e.g. "Microphone (Phone A2DP SNK)".
+	const auto marker = display.rfind(L" A2DP SNK");
+	if (phone.empty() || marker == std::wstring_view::npos || marker < phone.size()) return false;
+	const auto start = marker - phone.size();
+	return (start == 0 || display[start - 1] == L'(') && display.substr(start, phone.size()) == phone;
+}
+
 bool IsPhoneAudioSession(IAudioSessionControl* session, const std::wstring& phoneName)
 {
 	if (phoneName.empty()) return false;
 	wil::unique_cotaskmem_string rawName;
 	if (FAILED(session->GetDisplayName(rawName.put())) || !rawName) return false;
-	std::wstring name(rawName.get());
-	return name.find(phoneName) != std::wstring::npos && name.find(L"A2DP SNK") != std::wstring::npos;
+	return MatchesPhoneSessionName(rawName.get(), phoneName);
 }
 
 AudioSurvey SurveyPhoneAudio(const std::wstring& phoneName, std::shared_ptr<AudioActivationContext> activation = {})
@@ -108,19 +118,25 @@ AudioSurvey SurveyPhoneAudio(const std::wstring& phoneName, std::shared_ptr<Audi
 			if (activation && isDefault && !instance.empty() && activation->current)
 				ObservePhoneSession(manager.get(), session.get(), survey.defaultOutputId, phoneName, instance);
 			AudioSessionState state = AudioSessionStateExpired;
-			if (FAILED(session->GetState(&state)) || state != AudioSessionStateActive) continue;
+			if (FAILED(session->GetState(&state)) || state == AudioSessionStateExpired) continue;
+			auto volume = session.try_as<ISimpleAudioVolume>();
+			float sessionVolume = -1;
+			BOOL sessionMuted = FALSE;
+			const bool volumeAvailable = volume && SUCCEEDED(volume->GetMasterVolume(&sessionVolume)) && SUCCEEDED(volume->GetMute(&sessionMuted));
+			// Paused sessions still have a usable volume control. Prefer an active
+			// session on the default output when several old sessions coexist.
+			if (isDefault && volumeAvailable && (!survey.phoneVolumeAvailable || state == AudioSessionStateActive))
+			{
+				survey.phoneVolume = sessionVolume;
+				survey.phoneMuted = sessionMuted != FALSE;
+				survey.phoneVolumeAvailable = true;
+			}
+			if (state != AudioSessionStateActive) continue;
 			++survey.matchingSessions;
 			survey.facts.sessionFound = true;
 			if (!isDefault) continue;
 			survey.facts.sessionOnDefaultOutput = true;
-			auto volume = session.try_as<ISimpleAudioVolume>();
-			if (volume)
-			{
-				BOOL muted = FALSE;
-				volume->GetMute(&muted);
-				volume->GetMasterVolume(&survey.phoneVolume);
-				survey.facts.muted = survey.facts.muted || muted != FALSE || survey.phoneVolume == 0;
-			}
+			if (volumeAvailable) survey.facts.muted = survey.facts.muted || sessionMuted != FALSE || sessionVolume == 0;
 			auto meter = session.try_as<IAudioMeterInformation>();
 			float sessionPeak = 0;
 			bool sessionMeterValid = false;

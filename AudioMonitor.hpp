@@ -13,6 +13,16 @@ bool g_resumeSignalPending = false;
 std::shared_ptr<AudioActivationContext> g_audioActivation;
 uint64_t g_audioActivationEpoch = 0;
 std::unique_ptr<AudioSurveyWorker> g_audioWorker;
+uint64_t g_volumeRequestSerial = 0;
+uint64_t g_volumeAcknowledgedSerial = 0;
+
+bool PhoneVolumeChangePending() { return g_volumeAcknowledgedSerial < g_volumeRequestSerial; }
+
+void RequestPhoneVolumeChange(PhoneVolumeChange change)
+{
+	if (!g_connectionEnabled || !g_receiverLifecycle.TransportReady() || !g_audioActivation || !g_audioWorker) return;
+	g_audioWorker->RequestVolume({ ++g_volumeRequestSerial, g_connectionGeneration, g_targetDeviceName, g_audioActivation, change });
+}
 
 void StartAudioWorker()
 {
@@ -30,6 +40,8 @@ void InvalidateAudioActivation()
 	if (g_audioActivation) g_audioActivation->current = false;
 	g_audioActivation.reset();
 	KillTimer(g_hWnd, AUDIO_INITIALIZATION_TIMER);
+	g_volumeAcknowledgedSerial = g_volumeRequestSerial;
+	InvalidatePhoneVolumeDisplay();
 }
 
 void OnAudioConnectionOpened()
@@ -99,6 +111,8 @@ std::wstring AudioHealthMessage(AudioHealthKind kind)
 
 void ApplyAudioSurvey(AudioSurvey survey)
 {
+	if (!PhoneVolumeChangePending())
+		UpdatePhoneVolumeDisplay({ survey.phoneVolumeAvailable, survey.phoneVolume, survey.phoneMuted, survey.error, survey.matchingSessions });
 	const auto now = GetTickCount64();
 	KillTimer(g_hWnd, AUDIO_INITIALIZATION_TIMER);
 	if (survey.nextInitializationMs && g_audioActivation && g_audioActivation->current)
@@ -195,4 +209,18 @@ void ReceiveAudioSurvey()
 		g_audioResampleRequested = false;
 		PostMessageW(g_hWnd, WM_AUDIO_SESSION_READY, 0, 0);
 	}
+}
+
+void ReceivePhoneVolumeResult()
+{
+	if (!g_audioWorker) return;
+	auto result = g_audioWorker->TakeVolumeResult();
+	if (!result || result->job.serial != g_volumeRequestSerial || !IsCurrentConnectionAttempt(result->job.generation) ||
+		result->job.activation != g_audioActivation) return;
+	g_volumeAcknowledgedSerial = result->job.serial;
+	DiagnosticLog(L"phone volume applied serial=" + std::to_wstring(result->job.serial) + L" sessions=" +
+		std::to_wstring(result->state.sessions) + L" percent=" + std::to_wstring(PhoneVolumePercent(result->state.volume)) +
+		L" muted=" + std::to_wstring(result->state.muted) + L" hresult=" + HResultText(result->state.error));
+	UpdatePhoneVolumeDisplay(result->state);
+	if (result->job.change.setMute && !result->job.change.setVolume) PollAudioHealth();
 }

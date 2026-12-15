@@ -2,6 +2,7 @@
 #include "../AudioPlaybackConnector.h"
 #include <cstdio>
 #include <stdexcept>
+#include <limits>
 
 void Require(bool condition, const char* message)
 {
@@ -114,6 +115,8 @@ struct TestSessionVolume
 	bool denyMute = false;
 	bool failFirstRestore = false;
 	std::vector<BOOL> writes;
+	std::vector<float> volumeWrites;
+	HRESULT SetMasterVolume(float value, LPCGUID) { volumeWrites.push_back(value); volume = value; return S_OK; }
 	HRESULT GetMute(BOOL* value) { *value = muted; return S_OK; }
 	HRESULT GetMasterVolume(float* value) { *value = volume; return S_OK; }
 	HRESULT SetMute(BOOL value, LPCGUID)
@@ -151,6 +154,83 @@ void TestSessionActivation()
 	volume.failFirstRestore = true;
 	Require(FAILED(ActivateUnmutedPhoneSession(&volume, [] {})) && !volume.muted, "A failed restore must be reported and restoration retried by the scope guard");
 	std::puts("PASS: session activation without transport operations; user mute and zero volume preserved; failure and interruption restore original state");
+}
+
+void TestPhoneSessionNames()
+{
+	Require(MatchesPhoneSessionName(L"Microphone (Phone 1 A2DP SNK)", L"Phone 1") &&
+		MatchesPhoneSessionName(L"Phone (2) A2DP SNK", L"Phone (2)"), "Recognize wrapped and plain phone endpoint names");
+	Require(!MatchesPhoneSessionName(L"Microphone (Phone 10 A2DP SNK)", L"Phone 1") &&
+		!MatchesPhoneSessionName(L"Microphone (Other Phone 1 A2DP SNK)", L"Phone 1") &&
+		!MatchesPhoneSessionName(L"Phone 1", L"Phone 1") &&
+		!MatchesPhoneSessionName(L"Phone 1 A2DP SNK", L""), "Never match partial device names or unrelated sessions");
+	std::puts("PASS: exact phone name in A2DP sessions, including similar names and localized endpoint wrappers");
+}
+
+void TestPhoneVolumeControls()
+{
+	TestSessionVolume volume;
+	volume.muted = TRUE;
+	Require(SUCCEEDED(ApplySessionVolumeChange(&volume, { true, 0.42f, true, false })) && volume.volume == 0.42f && !volume.muted,
+		"Raising the phone slider must set session volume and unmute that session");
+	volume.volumeWrites.clear();
+	Require(SUCCEEDED(ApplySessionVolumeChange(&volume, { false, 0, true, true })) && volume.muted && volume.volume == 0.42f && volume.volumeWrites.empty(),
+		"Mute must preserve the phone's existing volume");
+	Require(SUCCEEDED(ApplySessionVolumeChange(&volume, { true, 2, false, false })) && volume.volume == 1.0f && volume.muted,
+		"Volume must clamp at 100 percent without implicitly overriding mute");
+	Require(SUCCEEDED(ApplySessionVolumeChange(&volume, { true, -1, false, false })) && volume.volume == 0,
+		"Volume must clamp at zero");
+	const auto writes = volume.volumeWrites.size();
+	Require(ApplySessionVolumeChange(&volume, { true, std::numeric_limits<float>::quiet_NaN(), true, false }) == E_INVALIDARG &&
+		volume.volumeWrites.size() == writes && volume.muted, "Invalid volume must not mutate volume or mute");
+	Require(ApplySessionVolumeChange(&volume, {}) == S_FALSE, "An empty volume intent must do nothing");
+	const auto merged = MergePhoneVolumeChange({ true, 0.7f, true, false }, { false, 0, true, true });
+	Require(merged.setVolume && merged.volume == 0.7f && merged.setMute && merged.muted, "Coalescing must preserve independent latest volume and mute intents");
+	Require(PhoneVolumePercent(0.5f) == 50 && PhoneVolumePercent(2) == 100 && PhoneVolumePercent(-1) == 0,
+		"Displayed phone percentages must remain in range");
+	std::puts("PASS: phone-session volume, clamp, explicit unmute, mute without volume change, invalid values and merged intents");
+}
+
+void TestPhoneVolumeWorker()
+{
+	wil::unique_handle entered(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+	wil::unique_handle release(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+	unsigned changes = 0;
+	std::wstring changedPhone;
+	AudioSurveyWorker worker(nullptr, [&](const std::wstring&, std::shared_ptr<AudioActivationContext>) {
+		SetEvent(entered.get());
+		WaitForSingleObject(release.get(), 2000);
+		return AudioSurvey{};
+	}, [&](const std::wstring& phone, PhoneVolumeChange change) {
+		++changes;
+		changedPhone = phone;
+		return PhoneVolumeState{ true, change.volume, change.muted, S_OK, 1 };
+	});
+	auto context = std::make_shared<AudioActivationContext>();
+	worker.Request({ 1, 5, L"selected phone", context });
+	Require(WaitForSingleObject(entered.get(), 2000) == WAIT_OBJECT_0, "Volume worker test must enter the survey barrier");
+	worker.RequestVolume({ 10, 5, L"selected phone", context, { true, 0.3f, true, false } });
+	worker.RequestVolume({ 11, 5, L"selected phone", context, { true, 0.63f, true, false } });
+	worker.RequestVolume({ 12, 5, L"selected phone", context, { false, 0, true, true } });
+	SetEvent(release.get());
+	auto awaitVolume = [&]() {
+		const auto deadline = GetTickCount64() + 2000;
+		for (;;)
+		{
+			if (auto result = worker.TakeVolumeResult()) return result;
+			Require(GetTickCount64() < deadline, "Volume intent must not hang");
+			Sleep(1);
+		}
+	};
+	auto changed = awaitVolume();
+	Require(changed->job.serial == 12 && changes == 1 && changedPhone == L"selected phone" &&
+		changed->state.volume == 0.63f && changed->state.muted, "Rapid slider/mute input must apply only the latest merged intent to the selected phone");
+	context->current = false;
+	worker.RequestVolume({ 13, 5, L"old phone", context, { true, 1, true, false } });
+	auto canceled = awaitVolume();
+	Require(canceled->state.error == E_ABORT && changes == 1, "Disconnecting or switching phones must cancel obsolete volume writes");
+	worker.Stop();
+	std::puts("PASS: volume work on audio worker, rapid-input coalescing, selected-phone scope, obsolete volume command cancellation");
 }
 
 void TestVerifiedInitialization()
@@ -266,6 +346,9 @@ int wmain()
 		TestSessionActivation();
 		TestVerifiedInitialization();
 		TestPersistentAudioWorker();
+		TestPhoneSessionNames();
+		TestPhoneVolumeControls();
+		TestPhoneVolumeWorker();
 		Require(!fs::exists(path), "Tests require a clean, dedicated output directory");
 		LoadSettings();
 		Require(g_connectionEnabled && g_targetDeviceId.empty(), "Missing configuration must use defaults");

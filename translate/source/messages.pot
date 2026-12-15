@@ -211,3 +211,35 @@ msgstr ""
 
 msgid "Disconnecting may pause the phone player. After reconnecting, resume playback on the phone if needed."
 msgstr ""
+
+
+msgid "Phone volume"
+msgstr ""
+
+
+msgid "No phone selected"
+msgstr ""
+
+
+msgid "Play audio on the phone to adjust its volume"
+msgstr ""
+
+
+msgid "Phone not connected"
+msgstr ""
+
+
+msgid "Unmute phone audio"
+msgstr ""
+
+
+msgid "Mute phone audio"
+msgstr ""
+
+
+msgid "Muted"
+msgstr ""
+
+
+msgid "Could not change phone volume"
+msgstr ""

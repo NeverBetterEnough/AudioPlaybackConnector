@@ -1,5 +1,5 @@
 # AudioPlaybackConnector
-[English](https://github.com/ysc3839/AudioPlaybackConnector/blob/master/README.md) | **简体中文**
+[English](README.md) | **简体中文**
 
 Windows 10 2004+ 蓝牙音频接收 (A2DP Sink) 连接工具。
 
@@ -11,9 +11,9 @@ Windows 10 2004+ 蓝牙音频接收 (A2DP Sink) 连接工具。
 ![预览](https://cdn.jsdelivr.net/gh/ysc3839/AudioPlaybackConnector@master/AudioPlaybackConnector.gif)
 
 # 使用方法
-* 从 [releases](https://github.com/ysc3839/AudioPlaybackConnector/releases) 下载并运行 AudioPlaybackConnector。
+* 从[最新发布页](https://github.com/NeverBetterEnough/AudioPlaybackConnector/releases/latest) 下载并运行 AudioPlaybackConnector。
 * 在系统蓝牙设置中添加蓝牙设备。你可以右键点击通知区域的 AudioPlaybackConnector 图标然后选择“蓝牙设置”。
-* 点击 AudioPlaybackConnector 图标然后选择想要连接的设备。
+* 左键点击 AudioPlaybackConnector 托盘图标，弹出当前手机的音量条；在“设置”中选择需要自动连接的手机。
 * 尽情享受吧！
 
 右键托盘图标，选择“设置”：
@@ -21,9 +21,11 @@ Windows 10 2004+ 蓝牙音频接收 (A2DP Sink) 连接工具。
 * “手机音频连接”：选择“暂时关闭”并点击“应用”，立即断开本程序的手机音频连接并停止重试；选择“启动”后，自动连接所选手机。
   启动时等待 Windows 实际报告音频通路已打开，不设置固定释放延迟，也不会仅因无声而自动断开重连。真正断开可能让手机播放器自动暂停，重新连接并不等于继续播放；请在手机恢复播放。
 * “自动连接的手机”：从已配对且支持蓝牙音频的设备中选择手机。只有一个可用设备时会自动选中。
-* 设置立即保存。手机暂时不在附近或打开失败时，保留已注册的音频接收服务以接受手机主动连接；手机蓝牙重新连上时立即尝试打开通路。轮询只作兜底，失败时逐渐延长间隔，最长一分钟。手动点击设备列表中的断开按钮也会暂停自动连接。
+* 点击“应用”后保存设置。手机暂时不在附近或打开失败时，保留已注册的音频接收服务以接受手机主动连接；手机蓝牙重新连上时立即尝试打开通路。轮询只作兜底，失败时逐渐延长间隔，最长一分钟。
 
 自动连接需要双方已完成配对，并且蓝牙认证正常。程序不会关闭电脑的蓝牙适配器，也不会解除手机配对。
+
+左键打开的精简音量浮层仅显示百分比、竖向滑条和静音按钮：向上拖动增大、向下拖动减小，鼠标滚轮和键盘方向键也可调整。点击扬声器按钮切换静音，点击外部或按 Esc 收起。它调整所选手机在电脑上的播放会话音量，电脑总音量与其他应用音量保持独立。手机未连接或音频会话尚未就绪时滑条置灰，连接状态可通过悬停提示查看。设置入口位于右键托盘菜单。
 
 部分 Windows 蓝牙音频会话在重连后虽显示已打开，却没有启动数据传输。激活接口返回成功也不代表已经传声，尤其是手机重连后稍晚才播放的情况。程序通过一个持续运行的音频后台线程监听会话创建和状态通知，并保留通知返回的会话引用，避免依赖可能滞后的枚举快照。
 

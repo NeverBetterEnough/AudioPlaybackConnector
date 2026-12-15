@@ -213,3 +213,35 @@ msgstr "连接已就绪，尚未检测到手机声音；如需播放，请在手
 
 msgid "Disconnecting may pause the phone player. After reconnecting, resume playback on the phone if needed."
 msgstr "真正关闭可能让手机播放器暂停。重新连接后，如需播放，请在手机继续播放。"
+
+
+msgid "Phone volume"
+msgstr "手机音量"
+
+
+msgid "No phone selected"
+msgstr "未选择手机"
+
+
+msgid "Play audio on the phone to adjust its volume"
+msgstr "请在手机播放音频后调节音量"
+
+
+msgid "Phone not connected"
+msgstr "手机未连接"
+
+
+msgid "Unmute phone audio"
+msgstr "取消手机静音"
+
+
+msgid "Mute phone audio"
+msgstr "手机静音"
+
+
+msgid "Muted"
+msgstr "已静音"
+
+
+msgid "Could not change phone volume"
+msgstr "暂时无法调整手机音量"

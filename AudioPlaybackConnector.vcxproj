@@ -41,6 +41,7 @@
     <ProjectGuid>{2daaabdd-2402-4023-bc3e-b6e93fad567b}</ProjectGuid>
     <RootNamespace>AudioPlaybackConnector</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PreferredToolArchitecture Condition="'$(Platform)'=='x64'">x64</PreferredToolArchitecture>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -344,6 +345,8 @@
     <ClInclude Include="AudioHealthPolicy.hpp" />
     <ClInclude Include="AudioSurvey.hpp" />
     <ClInclude Include="AudioSurveyWorker.hpp" />
+    <ClInclude Include="PhoneVolumeControl.hpp" />
+    <ClInclude Include="VolumeFlyout.hpp" />
     <ClInclude Include="AudioSessionActivation.hpp" />
     <ClInclude Include="AudioMonitor.hpp" />
     <ClInclude Include="targetver.h" />

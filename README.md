@@ -1,5 +1,5 @@
 # AudioPlaybackConnector
-**English** | [简体中文](https://github.com/ysc3839/AudioPlaybackConnector/blob/master/README.zh_CN.md)
+**English** | [简体中文](README.zh_CN.md)
 
 Bluetooth audio playback (A2DP Sink) connector for Windows 10 2004+.
 
@@ -11,10 +11,12 @@ So I write this app, provide a simple, modern and open-source alternative.
 ![Preview](https://cdn.jsdelivr.net/gh/ysc3839/AudioPlaybackConnector@master/AudioPlaybackConnector.gif)
 
 # Usage
-* Download and run AudioPlaybackConnector from [releases](https://github.com/ysc3839/AudioPlaybackConnector/releases).
+* Download and run AudioPlaybackConnector from [releases](https://github.com/NeverBetterEnough/AudioPlaybackConnector/releases/latest).
 * Add a bluetooth device in system bluetooth settings. You can right click AudioPlaybackConnector icon in notification area and select "Bluetooth Settings".
-* Click AudioPlaybackConnector icon and select the device you want to connect.
+* Left-click the tray icon to open the current phone's volume slider. Select the phone to connect in Settings.
 * Enjoy!
+
+The compact volume panel shows only a percentage, vertical slider and mute button: drag up to increase and down to decrease. Mouse wheel and arrow keys also adjust it; the speaker button toggles mute. Click outside or press Esc to dismiss it. This controls only the selected phone's playback sessions on the PC, independently of Windows master volume and other applications. Controls are disabled while the phone is disconnected or its audio session is unavailable; hover for connection details. Open Settings from the tray context menu.
 
 Right-click the tray icon and select **Settings** to enable **Start with Windows**, choose a paired phone, or set the phone audio connection to **Enabled** / **Temporarily disabled**. Click **Apply** to save and apply changes. Disabling closes this app's audio connections and stops retries; enabling reconnects the selected phone automatically. Settings survive restarts. The registered receiver remains available while the phone is absent or transport opens fail. Bluetooth arrival events bypass offline backoff; polling with a delay of up to one minute is a fallback. Bluetooth pairing and authentication must already work. Autostart runs after the current user signs in; keep the executable at the same path.
 
